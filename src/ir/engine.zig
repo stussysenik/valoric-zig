@@ -126,9 +126,9 @@ pub fn eqTy(a: types.Ty, b: types.Ty, alloc: mem.Allocator) bool {
         .rec => |fa| if (b == .rec) {
             const fb = b.rec;
             if (fa.len != fb.len) return false;
-            const sa = try sortFields(fa, alloc);
+            const sa = sortFields(fa, alloc) catch unreachable;
             defer alloc.free(sa);
-            const sb = try sortFields(fb, alloc);
+            const sb = sortFields(fb, alloc) catch unreachable;
             defer alloc.free(sb);
             for (sa, sb) |af, bf| {
                 if (!mem.eql(u8, af.name, bf.name) or !eqTy(af.ty, bf.ty, alloc)) return false;
@@ -171,7 +171,7 @@ pub fn zero(t: types.Ty, alloc: mem.Allocator) !types.Val {
         .bool => types.Val{ .bool = false },
         .list => |of| {
             const items = try alloc.alloc(types.Val, 0);
-            return types.Val{ .list = .{ .of = of, .items = items } };
+            return types.Val{ .list = .{ .of = of.*, .items = items } };
         },
         .rec => |fs| {
             var m = std.StringHashMap(types.Val).init(alloc);
@@ -235,19 +235,19 @@ fn cmpVal(a: ?types.Val, b: ?types.Val) i32 {
     if (ra != rb) return if (ra < rb) -1 else 1;
     if (a == null) return 0;
     switch (a.?) {
-        .int => |xa| if (b == .int) {
-            const xb = b.int;
+        .int => |xa| if (b.? == .int) {
+            const xb = b.?.int;
             return if (xa < xb) -1 else if (xa > xb) 1 else 0;
         },
-        .str => |xa| if (b == .str) {
-            return switch (mem.order(u8, xa, b.str)) {
+        .str => |xa| if (b.? == .str) {
+            return switch (mem.order(u8, xa, b.?.str)) {
                 .lt => -1,
                 .gt => 1,
                 .eq => 0,
             };
         },
-        .bool => |xa| if (b == .bool) {
-            const xb = b.bool;
+        .bool => |xa| if (b.? == .bool) {
+            const xb = b.?.bool;
             if (xa == xb) return 0;
             return if (xa) 1 else -1;
         },
@@ -280,14 +280,15 @@ fn sortItems(items: []types.Val, field: []const u8, dir: types.Ord, alloc: mem.A
     for (items, 0..) |v, i| seats[i] = .{ .i = i, .v = v };
     const DirCtx = struct {
         d: types.Ord,
+        field: []const u8,
         pub fn less(self: @This(), a: Seat, b: Seat) bool {
-            const c = cmpVal(fieldOf(a.v, field), fieldOf(b.v, field));
+            const c = cmpVal(fieldOf(a.v, self.field), fieldOf(b.v, self.field));
             if (c == 0) return a.i < b.i;
             const s = if (self.d == .up) c else -c;
             return s < 0;
         }
     };
-    std.sort.insertion(Seat, seats, DirCtx{ .d = dir }, DirCtx.less);
+    std.sort.insertion(Seat, seats, DirCtx{ .d = dir, .field = field }, DirCtx.less);
     var out = try alloc.alloc(types.Val, items.len);
     for (seats, 0..) |s, i| out[i] = s.v;
     return out;
@@ -331,8 +332,8 @@ pub fn check(f: types.Fn, inn: types.Ty, alloc: mem.Allocator) !types.Checked {
             switch (pred.to.*) {
                 .cell, .field, .bin, .func => return .{ .ok = inn },
                 .lit => |v| {
-                    if (eqTy(tyOfVal(v), t.?, alloc)) return .{ .ok = inn };
-                    return .{ .refusal = try std.fmt.allocPrint(alloc, "filter \"{s}\" is {s}, the literal holds {s}", .{ pred.field, aTy(t.?), aTy(tyOfVal(v)) }) };
+                    if (eqTy(try tyOfVal(v, alloc), t.?, alloc)) return .{ .ok = inn };
+                    return .{ .refusal = try std.fmt.allocPrint(alloc, "filter \"{s}\" is {s}, the literal holds {s}", .{ pred.field, aTy(t.?), aTy(try tyOfVal(v, alloc)) }) };
                 },
             }
         },
@@ -342,12 +343,16 @@ pub fn check(f: types.Fn, inn: types.Ty, alloc: mem.Allocator) !types.Checked {
 /// tyOf for a literal value without allocation (literals in this runtime carry
 /// no record whose field-type rebuild needs an arena). Used by check's
 /// filter-literal path.
-fn tyOfVal(v: types.Val) types.Ty {
+fn tyOfVal(v: types.Val, alloc: mem.Allocator) !types.Ty {
     return switch (v) {
         .int => .int,
         .str => .str,
         .bool => .bool,
-        .list => |of| .{ .list = of },
+        .list => |list| {
+            const tp = try alloc.create(types.Ty);
+            tp.* = list.of;
+            return .{ .list = tp };
+        },
         .rec => .{ .rec = &[_]types.Field{} },
     };
 }
@@ -380,7 +385,7 @@ pub fn apply(f: types.Fn, v: types.Val, alloc: mem.Allocator) !types.Val {
             }
             const tp = try alloc.create(types.Ty);
             tp.* = t;
-            return types.Val{ .list = .{ .of = tp, .items = out } };
+            return types.Val{ .list = .{ .of = tp.*, .items = out } };
         } else error.IllTypedEdge,
         .filter => error.FilterInApply,
     };
@@ -521,7 +526,7 @@ pub fn patchIn(v: types.Val, steps: []types.Step, to: types.Val, alloc: mem.Allo
             if (sub == null) return null;
             var m = std.StringHashMap(types.Val).init(alloc);
             var it = v.rec.iterator();
-            while (it.next()) |kv| try m.put(kv.key, kv.value);
+            while (it.next()) |kv| try m.put(kv.key_ptr.*, kv.value_ptr.*);
             try m.put(name, sub.?);
             return types.Val{ .rec = m };
         },
@@ -666,7 +671,7 @@ pub fn ownsSlot(k: types.NodeKind, s: types.Slot) bool {
 }
 
 /// The first string a document says, in document order (kids sorted by pos).
-pub fn firstText(k: types.NodeKind, alloc: mem.Allocator) !?[]const u8 {
+pub fn firstText(k: types.NodeKind, alloc: mem.Allocator) mem.Allocator.Error!?[]const u8 {
     return switch (k) {
         .text => |t| if (t.len == 0) null else t,
         .stack => |s| try firstTextKids(s.kids, alloc),

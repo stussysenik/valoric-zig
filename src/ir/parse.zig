@@ -62,7 +62,7 @@ fn halve(b: []const u8, alloc: std.mem.Allocator) ![]u8 {
 pub fn spread(n: usize, alloc: std.mem.Allocator) ![]u8 {
     var out = try alloc.alloc(u8, n * 2);
     for (0..n) |i| {
-        const v = @as(i32, @intCast((i + 1))) * 3844 / @as(i32, @intCast(n + 1));
+        const v = @divTrunc(@as(i32, @intCast((i + 1))) * 3844, @as(i32, @intCast(n + 1)));
         out[i * 2] = types.POS[@as(u6, @intCast(@divTrunc(v, 62)))];
         out[i * 2 + 1] = types.POS[@as(u6, @intCast(@rem(v, 62)))];
     }

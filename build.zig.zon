@@ -1,5 +1,10 @@
 .{
-    .name = "valoric-zig",
+    .name = .valoric_zig,
     .version = "0.1.0",
-    .paths = [""],
+    .fingerprint = 0xd7d6c2df3dfb5bfc,
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
 }

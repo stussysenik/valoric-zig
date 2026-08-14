@@ -87,12 +87,14 @@ test "check: collection λ typing" {
     try testing.expect(bad.refusal.len > 0);
 
     // count wants a list
-    const c = try engine_t.check(.count, .{ .list = &@as(types_t.Ty, .int) }, alloc);
+    var int_ty = types_t.Ty{ .int = {} };
+    const c = try engine_t.check(.count, .{ .list = &int_ty }, alloc);
     try testing.expect(std.meta.activeTag(c.ok) == .int);
 
     // project wants a list of records carrying the field
     const fs: [1]types_t.Field = .{ .{ .name = "n", .ty = .int } };
-    const proj = try engine_t.check(.{ .project = .{ .field = "n" } }, .{ .list = &@as(types_t.Ty, .{ .rec = &fs }) }, alloc);
+    var rec_ty = types_t.Ty{ .rec = &fs };
+    const proj = try engine_t.check(.{ .project = .{ .field = "n" } }, .{ .list = &rec_ty }, alloc);
     try testing.expect(std.meta.activeTag(proj.ok) == .list);
 }
 
@@ -115,7 +117,7 @@ test "apply: every wire-form λ computes" {
     const ri = try engine_t.apply(.read_int, .{ .str = "007" }, alloc);
     try testing.expectEqual(@as(i64, 7), ri.int);
 
-    const items: [3]types_t.Val = .{ .{ .int = 1 }, .{ .int = 2 }, .{ .int = 3 } };
+    var items: [3]types_t.Val = .{ .{ .int = 1 }, .{ .int = 2 }, .{ .int = 3 } };
     const int_ty = types_t.Ty{ .int = {} };
     const cnt = try engine_t.apply(.count, .{ .list = .{ .of = int_ty, .items = items[0..] } }, alloc);
     try testing.expectEqual(@as(i64, 3), cnt.int);
@@ -133,8 +135,8 @@ test "apply: project is total and source-order kept" {
     defer m2.deinit();
     try m2.put("key", .{ .str = "b" });
     try m2.put("n", .{ .int = 20 });
-    const items: [2]types_t.Val = .{ .{ .rec = m1 }, .{ .rec = m2 } };
-    const list = types_t.Val{ .list = .{ .of = &rec_ty, .items = items[0..] } };
+    var items: [2]types_t.Val = .{ .{ .rec = m1 }, .{ .rec = m2 } };
+    const list = types_t.Val{ .list = .{ .of = rec_ty, .items = items[0..] } };
     const proj = try engine_t.apply(.{ .project = .{ .field = "n" } }, list, alloc);
     defer alloc.free(proj.list.items);
     try testing.expectEqual(@as(usize, 2), proj.list.items.len);
@@ -165,30 +167,33 @@ test "resolve + patchIn: path resolution rebuilds immutably" {
     try m2.put("v", .{ .int = 2 });
     const fs: [2]types_t.Field = .{ .{ .name = "key", .ty = .str }, .{ .name = "v", .ty = .int } };
     const rec_ty = types_t.Ty{ .rec = &fs };
-    const items: [2]types_t.Val = .{ .{ .rec = m1 }, .{ .rec = m2 } };
-    const list = types_t.Val{ .list = .{ .of = &rec_ty, .items = items[0..] } };
+    var items: [2]types_t.Val = .{ .{ .rec = m1 }, .{ .rec = m2 } };
+    const list = types_t.Val{ .list = .{ .of = rec_ty, .items = items[0..] } };
 
     // resolve key=b -> v == 2
-    const steps: [1]types_t.Step = .{ .{ .key = "b" } };
+    var steps: [1]types_t.Step = .{ .{ .key = "b" } };
     const hit = engine_t.resolve(list, &steps);
     try testing.expect(hit != null);
     // step into the rec to read v
-    const steps2: [2]types_t.Step = .{ .{ .key = "b" }, .{ .field = "v" } };
+    var steps2: [2]types_t.Step = .{ .{ .key = "b" }, .{ .field = "v" } };
     const v = engine_t.resolve(list, &steps2);
     try testing.expectEqual(@as(i64, 2), v.?.int);
 
     // patchIn key=b -> v = 99, leaving key=a untouched
     const patched = try engine_t.patchIn(list, &steps2, .{ .int = 99 }, alloc);
     try testing.expect(patched != null);
-    const a_v = engine_t.resolve(patched.?, &[_]types_t.Step{ .{ .key = "a" }, .{ .field = "v" } });
+    var steps_a: [2]types_t.Step = .{ .{ .key = "a" }, .{ .field = "v" } };
+    const a_v = engine_t.resolve(patched.?, steps_a[0..]);
     try testing.expectEqual(@as(i64, 1), a_v.?.int);
-    const b_v = engine_t.resolve(patched.?, &[_]types_t.Step{ .{ .key = "b" }, .{ .field = "v" } });
+    var steps_b: [2]types_t.Step = .{ .{ .key = "b" }, .{ .field = "v" } };
+    const b_v = engine_t.resolve(patched.?, steps_b[0..]);
     try testing.expectEqual(@as(i64, 99), b_v.?.int);
 }
 
 test "bindRow: substitutes PRow with the pressed key" {
     const alloc = testing.allocator;
-    const p = types_t.Path{ .root = "rows", .steps = &[_]types_t.Step{ .row, .{ .field = "v" } } };
+    var steps: [2]types_t.Step = .{ .row, .{ .field = "v" } };
+    const p = types_t.Path{ .root = "rows", .steps = steps[0..] };
     const bound = try engine_t.bindRow(p, "k7", alloc);
     defer alloc.free(bound.steps);
     try testing.expectEqual(types_t.Step.key, std.meta.activeTag(bound.steps[0]));
@@ -196,7 +201,7 @@ test "bindRow: substitutes PRow with the pressed key" {
 
 test "firstText + nodeIds: document-order reads" {
     const alloc = testing.allocator;
-    const kids: [2]types_t.ChildEntry = .{
+    var kids: [2]types_t.ChildEntry = .{
         .{ .id = "z", .pos = "1", .k = .{ .text = "second" } },
         .{ .id = "a", .pos = "0", .k = .{ .text = "first" } },
     };
