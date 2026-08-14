@@ -26,7 +26,7 @@ pub const Dir = enum { h, v };
 pub const Cols = enum { c2, c3, c4, c6 };
 pub const SpaceRank = enum {
     micro,
-    inline,
+    inline_rank,
     within_group,
     group_pad,
     between_groups,
@@ -51,7 +51,7 @@ pub const Ty = union(enum) {
     str,
     bool,
     list: *Ty,
-    rec: []Field,
+    rec: []const Field,
 };
 
 pub const Pred = struct {
@@ -244,7 +244,7 @@ pub const Border = struct {
 };
 
 pub const Style = struct {
-    align: ?Align = null,
+    text_align: ?Align = null,
     bg: ?Paint = null,
     border: ?Border = null,
     family: ?Family = null,
@@ -274,7 +274,7 @@ pub const POS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz$
 pub const dirs = [_]Dir{ .h, .v };
 pub const roles = [_]Role{ .head, .sub, .body, .note, .nav, .item, .media, .val, .none };
 pub const cols = [_]Cols{ .c2, .c3, .c4, .c6 };
-pub const ranks = [_]SpaceRank{ .micro, .inline, .within_group, .group_pad, .between_groups, .between_sections, .page };
+pub const ranks = [_]SpaceRank{ .micro, .inline_rank, .within_group, .group_pad, .between_groups, .between_sections, .page };
 pub const scalar_tys = [_]Ty{ .int, .str, .bool };
 pub const fns = [_]Fn{ .id_str, .upper, .show_int, .show_bool, .read_int, .count };
 pub const bins = [_]BinOp{ .add, .sub, .mul, .div, .mod };
