@@ -93,8 +93,8 @@ pub fn fieldNames(fs: []types.Field, alloc: mem.Allocator) ![]u8 {
         }
     };
     std.sort.insertion(types.Field, sorted, Ctx{}, Ctx.less);
-    var buf = std.ArrayList(u8).init(alloc);
-    defer buf.deinit();
+    var buf = std.ArrayList(u8).empty;
+    defer buf.deinit(alloc);
     for (sorted, 0..) |f, i| {
         if (i > 0) try buf.appendSlice(", ");
         try buf.appendSlice("\"");
@@ -154,7 +154,7 @@ pub fn tyOf(v: types.Val, alloc: mem.Allocator) !types.Ty {
             var n: usize = 0;
             var it = fields.iterator();
             while (it.next()) |kv| {
-                fs[n] = .{ .name = kv.key, .ty = try tyOf(kv.value, alloc) };
+                fs[n] = .{ .name = kv.key_ptr.*, .ty = try tyOf(kv.value_ptr.*, alloc) };
                 n += 1;
             }
             const sorted = try sortFields(fs, alloc);
@@ -207,8 +207,8 @@ fn eqAt(a: types.Val, b: types.Val, d: usize, alloc: mem.Allocator) bool {
             if (fa.count() != fb.count()) return false;
             var it = fa.iterator();
             while (it.next()) |kv| {
-                const other = fb.get(kv.key);
-                if (other == null or !eqAt(kv.value, other.?, d + 1, alloc)) return false;
+                const other = fb.get(kv.key_ptr.*);
+                if (other == null or !eqAt(kv.value_ptr.*, other.?, d + 1, alloc)) return false;
             }
             return true;
         },
@@ -264,13 +264,13 @@ fn fieldOf(v: types.Val, name: []const u8) ?types.Val {
 }
 
 fn keepItems(items: []types.Val, field: []const u8, to: types.Val, alloc: mem.Allocator) ![]types.Val {
-    var out = std.ArrayList(types.Val).init(alloc);
-    defer out.deinit();
+    var out = std.ArrayList(types.Val).empty;
+    defer out.deinit(alloc);
     for (items) |it| {
         const got = fieldOf(it, field);
-        if (got != null and eqVal(got, to, alloc)) try out.append(it);
+        if (got != null and eqVal(got, to, alloc)) try out.append(alloc, it);
     }
-    return out.toOwnedSlice();
+    return out.toOwnedSlice(alloc);
 }
 
 fn sortItems(items: []types.Val, field: []const u8, dir: types.Ord, alloc: mem.Allocator) ![]types.Val {
@@ -463,7 +463,7 @@ fn concat(a: []const u8, b: []const u8, alloc: mem.Allocator) ![]u8 {
 
 // --- Path resolution -------------------------------------------------------
 
-pub fn resolve(v: types.Val, steps: []types.Step) ?types.Val {
+pub fn resolve(v: types.Val, steps: []const types.Step) ?types.Val {
     var cur: ?types.Val = v;
     for (steps) |s| {
         if (cur == null) return null;
@@ -494,7 +494,7 @@ fn step(v: types.Val, s: types.Step) ?types.Val {
 
 /// Rebuild a value with one place replaced, sharing nothing it changed and
 /// copying nothing it did not. None when the path does not resolve.
-pub fn patchIn(v: types.Val, steps: []types.Step, to: types.Val, alloc: mem.Allocator) !?types.Val {
+pub fn patchIn(v: types.Val, steps: []const types.Step, to: types.Val, alloc: mem.Allocator) !?types.Val {
     if (steps.len == 0) return to;
     const rest = steps[1..];
     switch (steps[0]) {
@@ -556,12 +556,12 @@ pub fn copyVal(v: types.Val, alloc: mem.Allocator) !types.Val {
         .list => |of| {
             var items = try alloc.alloc(types.Val, of.items.len);
             for (of.items, 0..) |it, i| items[i] = try copyVal(it, alloc);
-            return types.Val{ .list = .{ .of = of, .items = items } };
+            return types.Val{ .list = .{ .of = of.of, .items = items } };
         },
         .rec => |fields| {
             var m = std.StringHashMap(types.Val).init(alloc);
             var it = fields.iterator();
-            while (it.next()) |kv| try m.put(kv.key, try copyVal(kv.value, alloc));
+            while (it.next()) |kv| try m.put(kv.key_ptr.*, try copyVal(kv.value_ptr.*, alloc));
             return types.Val{ .rec = m };
         },
     };
@@ -704,26 +704,3 @@ fn firstTextKids(kids: []types.ChildEntry, alloc: mem.Allocator) !?[]const u8 {
     return null;
 }
 
-pub fn nodeIds(app: *const types.App, alloc: mem.Allocator) ![]types.NodeId {
-    var out = std.ArrayList(types.NodeId).init(alloc);
-    defer out.deinit();
-    try walkIds(&out, app.root.k);
-    return out.toOwnedSlice();
-}
-
-fn walkIds(out: *std.ArrayList(types.NodeId), k: types.NodeKind) !void {
-    switch (k) {
-        .stack => |s| try walkKidIds(out, s.kids),
-        .each => |ea| try walkKidIds(out, ea.kids),
-        .grid => |g| try walkKidIds(out, g.kids),
-        .screen => |sc| try walkKidIds(out, sc.kids),
-        else => {},
-    }
-}
-
-fn walkKidIds(out: *std.ArrayList(types.NodeId), kids: []types.ChildEntry) !void {
-    for (kids) |c| {
-        try out.append(c.id);
-        try walkIds(out, c.k);
-    }
-}

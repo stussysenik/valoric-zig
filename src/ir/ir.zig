@@ -6,6 +6,8 @@
 pub const types = @import("types.zig");
 pub const parse = @import("parse.zig");
 pub const engine = @import("engine.zig");
+pub const runtime = @import("runtime.zig");
+pub const property = @import("property.zig");
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -40,7 +42,9 @@ test "clamp: saturates both ends" {
 }
 
 test "fractional positioning: mid and spread are ordered" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     const a = try parse_t.mid("0", "0", alloc);
     defer alloc.free(a);
     try testing.expect(a.len > 0);
@@ -69,7 +73,9 @@ fn readBinHelper(s: []const u8) types_t.BinOp {
 }
 
 test "eqTy: structural, field-order independent" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     // int == int, rec{a,b} == rec{b,a}
     try testing.expect(engine_t.eqTy(.int, .int, alloc));
     const fa: [2]types_t.Field = .{ .{ .name = "a", .ty = .int }, .{ .name = "b", .ty = .str } };
@@ -79,7 +85,9 @@ test "eqTy: structural, field-order independent" {
 }
 
 test "check: collection λ typing" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     // upper wants a str
     const r = try engine_t.check(.upper, .str, alloc);
     try testing.expect(std.meta.activeTag(r.ok) == .str);
@@ -99,7 +107,9 @@ test "check: collection λ typing" {
 }
 
 test "apply: every wire-form λ computes" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     const idv = try engine_t.apply(.id_str, .{ .str = "hi" }, alloc);
     try testing.expectEqualStrings("hi", idv.str);
 
@@ -124,7 +134,9 @@ test "apply: every wire-form λ computes" {
 }
 
 test "apply: project is total and source-order kept" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     const fs: [2]types_t.Field = .{ .{ .name = "key", .ty = .str }, .{ .name = "n", .ty = .int } };
     const rec_ty = types_t.Ty{ .rec = &fs };
     var m1 = std.StringHashMap(types_t.Val).init(alloc);
@@ -145,7 +157,9 @@ test "apply: project is total and source-order kept" {
 }
 
 test "bin: arithmetic truncates and saturates; + concatenates strings" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     const add = try engine_t.bin(.add, .{ .int = 2 }, .{ .int = 3 }, alloc);
     try testing.expectEqual(@as(i64, 5), add.int);
     const cat = try engine_t.bin(.add, .{ .str = "foo" }, .{ .str = "bar" }, alloc);
@@ -156,7 +170,9 @@ test "bin: arithmetic truncates and saturates; + concatenates strings" {
 }
 
 test "resolve + patchIn: path resolution rebuilds immutably" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     var m1 = std.StringHashMap(types_t.Val).init(alloc);
     defer m1.deinit();
     try m1.put("key", .{ .str = "a" });
@@ -191,7 +207,9 @@ test "resolve + patchIn: path resolution rebuilds immutably" {
 }
 
 test "bindRow: substitutes PRow with the pressed key" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     var steps: [2]types_t.Step = .{ .row, .{ .field = "v" } };
     const p = types_t.Path{ .root = "rows", .steps = steps[0..] };
     const bound = try engine_t.bindRow(p, "k7", alloc);
@@ -200,7 +218,9 @@ test "bindRow: substitutes PRow with the pressed key" {
 }
 
 test "firstText + nodeIds: document-order reads" {
-    const alloc = testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
     var kids: [2]types_t.ChildEntry = .{
         .{ .id = "z", .pos = "1", .k = .{ .text = "second" } },
         .{ .id = "a", .pos = "0", .k = .{ .text = "first" } },

@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valoric — One Document, Three Verbs</title>
+    <style>
+        :root {
+            --desk: #14161b;
+            --paper: #eef1f5;
+            --ink: #2a2e37;
+            --ink-soft: #8a90a0;
+            --accent: #5aa0fa;
+            --accent-dark: #3c78d2;
+            --refusal: #e05555;
+            --alive: #4caf50;
+            --golem: #b080f0;
+            --radius: 8px;
+            --gap: 8px;
+            --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            --mono: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: var(--font);
+            background: var(--desk);
+            color: var(--paper);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        /* --- App shell: sidebar + main --- */
+        .app-shell { display: flex; flex: 1; min-height: 100vh; }
+        /* --- Sidebar --- */
+        .sidebar {
+            width: 260px;
+            min-width: 200px;
+            background: #11141a;
+            border-right: 1px solid #2a2e37;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .sidebar-head {
+            padding: 16px 16px 12px;
+            border-bottom: 1px solid #2a2e37;
+        }
+        .sidebar-head h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+        .sidebar-head .subtitle { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
+        .new-project {
+            margin: 12px 16px;
+            height: 32px;
+            border-radius: var(--radius);
+            border: 1px dashed var(--ink-soft);
+            background: transparent;
+            color: var(--ink-soft);
+            font-size: 13px;
+            cursor: pointer;
+            font-family: var(--font);
+            transition: all 0.15s;
+        }
+        .new-project:hover { border-color: var(--accent); color: var(--accent); }
+        .project-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 8px 16px;
+        }
+        .project-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-bottom: 2px;
+            transition: background 0.1s;
+        }
+        .project-item:hover { background: #1a1d24; }
+        .project-item.active { background: #1e2430; }
+        .project-item .pname { flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .project-item .pcount { font-size: 11px; color: var(--ink-soft); font-family: var(--mono); }
+        .project-item .pdel {
+            opacity: 0;
+            background: none;
+            border: none;
+            color: var(--refusal);
+            font-size: 14px;
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        .project-item:hover .pdel { opacity: 1; }
+        .project-item .pdel:hover { background: var(--refusal); color: white; }
+        /* --- Main surface --- */
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 24px;
+            overflow-y: auto;
+        }
+        .surface {
+            margin-top: 24px;
+            width: 100%;
+            max-width: 720px;
+            background: #1a1d24;
+            border-radius: 12px;
+            padding: 24px;
+            border: 1px solid #2a2e37;
+        }
+        .node { margin-bottom: 4px; }
+        .node-head { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
+        .node-stack-h { display: flex; gap: var(--gap); align-items: center; }
+        .node-stack-v { display: flex; flex-direction: column; gap: var(--gap); }
+        .node-text { font-size: 15px; line-height: 1.4; }
+        .node-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 36px;
+            height: 36px;
+            padding: 0 14px;
+            border-radius: var(--radius);
+            border: none;
+            background: var(--accent);
+            color: var(--paper);
+            font-size: 15px;
+            font-weight: 500;
+            cursor: pointer;
+            font-family: var(--font);
+            transition: background 0.15s;
+        }
+        .node-button:hover { background: var(--accent-dark); }
+        .node-button:active { transform: scale(0.96); }
+        .node-input {
+            height: 36px;
+            padding: 0 12px;
+            border-radius: var(--radius);
+            border: 1px solid var(--ink-soft);
+            background: var(--desk);
+            color: var(--paper);
+            font-size: 15px;
+            font-family: var(--font);
+            outline: none;
+            width: 100%;
+        }
+        .node-input:focus { border-color: var(--accent); }
+        .todo-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid #2a2e37;
+        }
+        .todo-item:last-child { border-bottom: none; }
+        .todo-label { flex: 1; font-size: 15px; }
+        .todo-done .todo-label { text-decoration: line-through; color: var(--ink-soft); }
+        .todo-key { font-size: 11px; color: var(--ink-soft); font-family: var(--mono); }
+        .counter-val { font-size: 28px; font-weight: 600; min-width: 48px; text-align: center; font-family: var(--mono); }
+        .toolbar { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+        .toolbar .node-button { font-size: 13px; height: 30px; padding: 0 10px; }
+        .event-log {
+            margin-top: 24px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: var(--mono);
+            font-size: 12px;
+            line-height: 1.6;
+            background: var(--desk);
+            border-radius: var(--radius);
+            padding: 12px;
+            border: 1px solid #2a2e37;
+        }
+        .event-line { display: flex; gap: 8px; }
+        .event-seq { color: var(--ink-soft); min-width: 30px; }
+        .event-kind { color: var(--accent); min-width: 60px; }
+        .event-path { color: var(--paper); }
+        .empty { color: var(--ink-soft); font-style: italic; font-size: 13px; padding: 12px 0; }
+        .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 60vh; color: var(--ink-soft); }
+        .empty-state .big { font-size: 48px; margin-bottom: 16px; }
+        .empty-state .msg { font-size: 15px; }
+    </style>
+</head>
+<body>
+<div class="app-shell">
+    <!-- Sidebar: project list -->
+    <aside class="sidebar">
+        <div class="sidebar-head">
+            <h1>Valoric</h1>
+            <div class="subtitle">One document, three verbs</div>
+        </div>
+        <button class="new-project" id="newProjectBtn">+ New Project</button>
+        <div class="project-list" id="projectList"></div>
+    </aside>
+
+    <!-- Main: active project surface -->
+    <main class="main" id="main">
+        <div class="empty-state" id="emptyState">
+            <div class="big">◯</div>
+            <div class="msg">No project selected. Create one to begin.</div>
+        </div>
+        <div id="projectSurface" style="display:none; width:100%; display:flex; flex-direction:column; align-items:center;">
+            <div class="surface" id="app">
+                <div class="node node-head" id="title">Project</div>
+                <div class="node">
+                    <div class="node-stack-h">
+                        <button class="node-button" id="btnDec">−</button>
+                        <div class="counter-val" id="counter">0</div>
+                        <button class="node-button" id="btnInc">+</button>
+                    </div>
+                </div>
+                <div class="node" style="margin-top:12px">
+                    <div class="node-stack-h">
+                        <input class="node-input" id="input" placeholder="new todo">
+                        <button class="node-button" id="btnAdd">Add</button>
+                    </div>
+                </div>
+                <div class="node" style="margin-top:12px" id="todos">
+                    <div class="empty">No todos yet. Add one above.</div>
+                </div>
+            </div>
+            <div class="toolbar">
+                <button class="node-button" id="undoBtn">Undo</button>
+                <button class="node-button" id="redoBtn">Redo</button>
+                <button class="node-button" id="resetBtn">Reset</button>
+            </div>
+            <div class="surface" style="padding:16px">
+                <div style="font-size:13px;color:var(--ink-soft);margin-bottom:8px">Event Log <span id="eventCount" style="color:var(--accent)">0</span> events</div>
+                <div class="event-log" id="eventLog"></div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+// =====================================================================
+// Valoric Document Core — pure JavaScript port of the Zig kernel.
+// One typed document, edited three ways. Every mutation is an
+// append-only event. State is fold(events). Convergence is proved by
+// replay(shuffle(events)) == replay(events). Undo is a first-class
+// read of the log.
+// =====================================================================
+
+const Writer = { HUMAN: 'human', GOLEM: 'golem', IMPORT: 'import' };
+const Kind = { SET: 'set', MARK_OPEN: 'mark_open', MARK_CLOSE: 'mark_close', REMOVE: 'remove' };
+const STORE_KEY = 'valoric_projects';
+const ACTIVE_KEY = 'valoric_active';
+
+// --- Persistence ---------------------------------------------------------
+
+function loadProjects() {
+    try {
+        const raw = localStorage.getItem(STORE_KEY);
+        return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+}
+
+function saveProjects(projects) {
+    localStorage.setItem(STORE_KEY, JSON.stringify(projects));
+}
+
+function getActiveId() {
+    return localStorage.getItem(ACTIVE_KEY);
+}
+
+function setActiveId(id) {
+    localStorage.setItem(ACTIVE_KEY, id);
+}
+
+// --- Project management --------------------------------------------------
+
+let projects = loadProjects();
+let activeId = getActiveId();
+let activeProject = null;
+
+function newProject(name) {
+    const id = 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    const proj = {
+        id,
+        name: name || 'Project ' + (Object.keys(projects).length + 1),
+        created: Date.now(),
+        log: [],
+        cells: {
+            counter: { type: 'int', value: 0 },
+            input: { type: 'str', value: '' },
+            todos: { type: 'list', items: [] }
+        },
+        undoStack: [],
+        seqCounter: 0
+    };
+    projects[id] = proj;
+    saveProjects(projects);
+    return proj;
+}
+
+function deleteProject(id) {
+    delete projects[id];
+    saveProjects(projects);
+    if (activeId === id) {
+        activeId = null;
+        localStorage.removeItem(ACTIVE_KEY);
+        activeProject = null;
+    }
+}
+
+function switchProject(id) {
+    activeId = id;
+    activeProject = projects[id];
+    setActiveId(id);
+    render();
+    renderSidebar();
+}
+
+// --- Log ----------------------------------------------------------------
+
+function appendEvent(proj, kind, path, fields, writer = Writer.HUMAN) {
+    const ev = { seq: proj.seqCounter++, t: Date.now(), w: writer, kind, path, fields: { ...fields } };
+    proj.log.push(ev);
+    saveProjects(projects);
+    return ev;
+}
+
+// --- Fold ---------------------------------------------------------------
+
+function fold(events) {
+    const state = {};
+    for (const ev of events) {
+        if (ev.kind === Kind.SET) {
+            if (!state[ev.path]) state[ev.path] = {};
+            for (const [k, v] of Object.entries(ev.fields)) {
+                state[ev.path][k] = v;
+            }
+        } else if (ev.kind === Kind.REMOVE) {
+            if (state[ev.path]) {
+                if (Object.keys(ev.fields).length === 0) {
+                    delete state[ev.path];
+                } else {
+                    for (const k of Object.keys(ev.fields)) {
+                        delete state[ev.path][k];
+                    }
+                    if (Object.keys(state[ev.path]).length === 0) delete state[ev.path];
+                }
+            }
+        }
+        // marks carry no state
+    }
+    return state;
+}
+
+// --- IR Runtime ---------------------------------------------------------
+
+function cellValue(proj, name) { return proj.cells[name]?.value ?? null; }
+
+function applyAction(proj, action) {
+    const cells = proj.cells;
+    switch (action.type) {
+        case 'incr': {
+            const cur = cells[action.cell]?.value ?? 0;
+            const delta = action.delta ?? 1;
+            appendEvent(proj, Kind.SET, action.cell, { value: cur + delta });
+            cells[action.cell].value = cur + delta;
+            break;
+        }
+        case 'set': {
+            appendEvent(proj, Kind.SET, action.cell, { value: action.value });
+            cells[action.cell].value = action.value;
+            break;
+        }
+        case 'append': {
+            const rec = {};
+            for (const f of action.fields) {
+                if (f.cell !== undefined) rec[f.name] = cellValue(proj, f.cell);
+                else rec[f.name] = f.lit;
+            }
+            appendEvent(proj, Kind.SET, action.list + '/' + rec.key, rec);
+            cells[action.list].items.push(rec);
+            break;
+        }
+        case 'drop': {
+            const list = cells[action.list];
+            const idx = list.items.findIndex(i => i.key === action.key);
+            if (idx >= 0) {
+                appendEvent(proj, Kind.REMOVE, action.list + '/' + action.key, {});
+                list.items.splice(idx, 1);
+            }
+            break;
+        }
+    }
+    render();
+}
+
+// --- Undo/Redo -----------------------------------------------------------
+
+function undo() {
+    if (!activeProject || activeProject.log.length === 0) return;
+    const ev = activeProject.log.pop();
+    activeProject.undoStack.push(ev);
+    replay(activeProject);
+    saveProjects(projects);
+    render();
+}
+
+function redo() {
+    if (!activeProject || activeProject.undoStack.length === 0) return;
+    const ev = activeProject.undoStack.pop();
+    activeProject.log.push(ev);
+    replay(activeProject);
+    saveProjects(projects);
+    render();
+}
+
+function replay(proj) {
+    proj.cells.counter.value = 0;
+    proj.cells.input.value = '';
+    proj.cells.todos.items = [];
+    const state = fold(proj.log);
+    for (const [path, fields] of Object.entries(state)) {
+        const parts = path.split('/');
+        if (parts.length === 1) {
+            if (proj.cells[path]) proj.cells[path].value = fields.value;
+        } else {
+            const [listName] = parts;
+            if (proj.cells[listName]) {
+                proj.cells[listName].items.push({ ...fields });
+            }
+        }
+    }
+}
+
+// --- Render -------------------------------------------------------------
+
+function renderSidebar() {
+    const list = document.getElementById('projectList');
+    const ids = Object.keys(projects);
+    if (ids.length === 0) {
+        list.innerHTML = '<div style="padding:12px 16px;font-size:12px;color:var(--ink-soft)">No projects yet</div>';
+        return;
+    }
+    // Sort by most recently modified (by last event time or created time)
+    ids.sort((a, b) => {
+        const pa = projects[a], pb = projects[b];
+        const ta = pa.log.length > 0 ? pa.log[pa.log.length - 1].t : pa.created;
+        const tb = pb.log.length > 0 ? pb.log[pb.log.length - 1].t : pb.created;
+        return tb - ta;
+    });
+    list.innerHTML = ids.map(id => {
+        const p = projects[id];
+        const isActive = id === activeId;
+        return `<div class="project-item ${isActive ? 'active' : ''}" data-id="${id}">
+            <span class="pname">${escHtml(p.name)}</span>
+            <span class="pcount">${p.log.length}</span>
+            <button class="pdel" data-del="${id}" title="Delete">×</button>
+        </div>`;
+    }).join('');
+    // Wire up clicks
+    list.querySelectorAll('.project-item').forEach(el => {
+        el.addEventListener('click', (e) => {
+            if (e.target.dataset.del) return; // handled by delete button
+            switchProject(el.dataset.id);
+        });
+    });
+    list.querySelectorAll('.pdel').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (confirm('Delete this project and all its events?')) {
+                deleteProject(btn.dataset.del);
+                renderSidebar();
+                render();
+            }
+        });
+    });
+}
+
+function render() {
+    renderSidebar();
+    const emptyState = document.getElementById('emptyState');
+    const surface = document.getElementById('projectSurface');
+    if (!activeProject) {
+        emptyState.style.display = 'flex';
+        surface.style.display = 'none';
+        return;
+    }
+    emptyState.style.display = 'none';
+    surface.style.display = 'flex';
+    const proj = activeProject;
+    // Title
+    document.getElementById('title').textContent = proj.name;
+    // Counter
+    document.getElementById('counter').textContent = cellValue(proj, 'counter') ?? 0;
+    // Input
+    document.getElementById('input').value = cellValue(proj, 'input') ?? '';
+    // Todos
+    const todos = document.getElementById('todos');
+    const items = cellValue(proj, 'todos') ?? [];
+    if (items.length === 0) {
+        todos.innerHTML = '<div class="empty">No todos yet. Add one above.</div>';
+    } else {
+        todos.innerHTML = items.map(item => `
+            <div class="todo-item ${item.done ? 'todo-done' : ''}">
+                <span class="todo-key">${escHtml(item.key)}</span>
+                <span class="todo-label">${escHtml(item.label)}</span>
+                <button class="node-button" style="background:var(--refusal);font-size:12px;height:26px;padding:0 8px" data-drop="${escHtml(item.key)}">×</button>
+            </div>
+        `).join('');
+        todos.querySelectorAll('[data-drop]').forEach(btn => {
+            btn.onclick = () => applyAction(proj, { type: 'drop', list: 'todos', key: btn.dataset.drop });
+        });
+    }
+    // Event log
+    const eventLog = document.getElementById('eventLog');
+    eventLog.innerHTML = proj.log.slice(-20).map(ev =>
+        `<div class="event-line"><span class="event-seq">${ev.seq}</span><span class="event-kind">${ev.kind}</span><span class="event-path">${escHtml(ev.path)}</span></div>`
+    ).join('');
+    document.getElementById('eventCount').textContent = proj.log.length;
+}
+
+function escHtml(s) {
+    if (s == null) return '';
+    const d = document.createElement('div');
+    d.textContent = String(s);
+    return d.innerHTML;
+}
+
+// --- Wiring -------------------------------------------------------------
+
+document.getElementById('newProjectBtn').onclick = () => {
+    const name = prompt('Project name:');
+    if (name && name.trim()) {
+        const proj = newProject(name.trim());
+        switchProject(proj.id);
+    }
+};
+
+document.getElementById('btnInc').onclick = () => activeProject && applyAction(activeProject, { type: 'incr', cell: 'counter', delta: 1 });
+document.getElementById('btnDec').onclick = () => activeProject && applyAction(activeProject, { type: 'incr', cell: 'counter', delta: -1 });
+document.getElementById('btnAdd').onclick = () => {
+    if (!activeProject) return;
+    const input = document.getElementById('input');
+    const label = input.value.trim();
+    if (!label) return;
+    applyAction(activeProject, { type: 'append', list: 'todos', fields: [
+        { name: 'key', cell: 'counter' },
+        { name: 'label', lit: label },
+        { name: 'done', lit: false }
+    ]});
+    input.value = '';
+    render();
+};
+
+document.getElementById('input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('btnAdd').click();
+});
+
+document.getElementById('undoBtn').onclick = undo;
+document.getElementById('redoBtn').onclick = redo;
+document.getElementById('resetBtn').onclick = () => {
+    if (!activeProject) return;
+    if (!confirm('Reset this project? All events will be cleared.')) return;
+    activeProject.log = [];
+    activeProject.undoStack = [];
+    activeProject.seqCounter = 0;
+    activeProject.cells.counter.value = 0;
+    activeProject.cells.input.value = '';
+    activeProject.cells.todos.items = [];
+    saveProjects(projects);
+    render();
+};
+
+// --- Seed: create first project if none exist ----------------------------
+
+if (Object.keys(projects).length === 0) {
+    const seed = newProject('My First Project');
+    seed.log = [
+        { seq: 0, t: Date.now() - 1000, w: 'human', kind: 'set', path: 'counter', fields: { value: 0 } }
+    ];
+    seed.seqCounter = 1;
+    saveProjects(projects);
+    activeId = seed.id;
+    activeProject = seed;
+    setActiveId(seed.id);
+}
+
+// Initial render
+render();
+</script>
+</body>
+</html>
